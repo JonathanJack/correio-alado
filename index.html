@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Correio Alado</title>
+<style>
+:root{color-scheme:light;--ink:#23372d;--green:#28513f;--paper:#f7f4eb;--muted:#52665a;--edge:#dcded1}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px system-ui,sans-serif}header{background:#18392c;color:#fff;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px max(5vw,16px);align-items:center}header strong{font:700 24px Georgia,serif}header span{font-size:14px}main{max-width:1160px;margin:auto;padding:24px 18px}.intro{padding:24px 0 18px}h1,h2{font-family:Georgia,serif;margin:0 0 10px}h1{font-size:clamp(38px,8vw,66px);letter-spacing:-.05em}p{margin:0 0 12px;color:var(--muted);line-height:1.5}.layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:18px}.card{border:1px solid var(--edge);border-radius:18px;background:#fffdf7;padding:18px}.bird{display:block;width:100%;text-align:left;margin-top:8px;background:#eef1e8;color:var(--ink)}.bird[aria-pressed=true]{background:var(--green);color:#fff}.portrait{background:linear-gradient(135deg,#dbe4cf,#b9d4ce);border-radius:14px;min-height:140px;display:flex;align-items:center;justify-content:space-between;padding:18px 24px;overflow:hidden}.portrait h2{font-size:clamp(26px,6vw,44px)}.portrait img{width:clamp(72px,18vw,124px);height:auto;filter:drop-shadow(0 8px 4px #21392c2a)}.stats,.meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.stat{min-width:0;font-size:13px}.stat span{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px}progress{width:100%;height:9px;accent-color:#397557}nav,.actions{display:flex;flex-wrap:wrap;gap:8px}button,select,input{font:inherit;border-radius:9px;padding:9px 12px}button{border:0;background:var(--green);color:#fff;cursor:pointer;font-weight:650}button:disabled{opacity:.48;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #b66026;outline-offset:2px}nav{margin:18px 0;border-top:1px solid var(--edge);padding-top:14px}nav button{background:#e8eddf;color:var(--ink)}nav button[aria-selected=true]{background:var(--green);color:white}.activity{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--edge)}.activity p{margin:3px 0 0;font-size:14px}#notice{min-height:2.5em;margin:14px 0 0;color:var(--ink);font-weight:600}.small{font-size:13px}aside p{margin-top:16px}.history{margin-top:18px}li{margin-bottom:6px}select,input{max-width:100%;border:1px solid #a9b7a7;background:white;color:var(--ink)}@media(max-width:690px){.layout{grid-template-columns:1fr}.stats,.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.roster{display:flex;flex-wrap:wrap;gap:6px}.bird{width:auto;margin:0}.activity button{flex-shrink:0}}@media(max-width:360px){.activity{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header><strong>Correio Alado</strong><span id="wallet"></span></header>
+<main>
+<section class="intro"><h1>Seu pombal</h1><p>Cuide da sua equipe, dispute provas e crie a próxima geração.</p></section>
+<div class="layout">
+<aside class="card"><h2>Plantel</h2><div class="roster" id="roster"></div><p class="small">O avanço de dia recupera energia. Filhotes amadurecem em três dias.</p><button data-action="day">Avançar dia</button></aside>
+<section class="card">
+<div class="portrait" id="portrait"></div>
+<div id="meters" class="meters"></div>
+<div id="stats" class="stats"></div>
+<nav aria-label="Atividades" id="tabs"></nav>
+<div id="panel"></div>
+<p id="notice" role="status"></p>
+</section>
+</div>
+<section class="card history"><h2>Diário do pombal</h2><ul id="history"></ul><p class="small">Partida solo. O progresso fica neste navegador.</p></section>
+</main>
+<script>
+'use strict';
+const skills = ['Velocidade','Resistência','Beleza','Agilidade','Orientação','Recuperação'];
+const tabs = ['Cuidados','Treinos','Competições','Criação','Mercado'];
+const plumages = ['Azul barrado','Branco','Malhado'];
+const birdImage = 'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f54a.png';
+const events = [
+    { name:'Sprint da Baía', skills:[0,3], text:'Velocidade e agilidade', difficulty:37, fee:12, prize:74 },
+    { name:'Travessia da Serra', skills:[1,4], text:'Resistência e orientação', difficulty:49, fee:22, prize:120 },
+    { name:'Circuito dos Telhados', skills:[3,5], text:'Agilidade e recuperação', difficulty:45, fee:18, prize:100 },
+    { name:'Mostra de Plumagem', skills:[2], text:'Beleza', difficulty:43, fee:16, prize:90 }
+];
+const makeBird = (id,name,sex,plumage,stats,potential,born = -3, parents = []) =>
+    ({id,name,sex,plumage,stats,potential,born,parents,energy:100,food:85,health:100,breedDay:0,wins:0});
+const initial = () => ({
+    day:1,coins:160,grain:6,limit:6,next:3,selected:1,
+    birds:[
+        makeBird(1,'Brisa','F',0,[38,34,36,42,31,34],[83,75,86,91,78,80]),
+        makeBird(2,'Fumaça','M',2,[41,44,30,33,39,36],[87,91,73,80,87,78])
+    ], history:['Brisa e Fumaça chegaram ao pombal.']
+});
+const storageKey = 'correio-alado-v1';
+let state;
+try { state = JSON.parse(localStorage.getItem(storageKey)) || initial(); }
+catch { state = initial(); }
+let tab = 0;
+let notice = '';
+const get = id => document.getElementById(id);
+const current = () => state.birds.find(bird => bird.id === state.selected);
+const adult = bird => state.day - bird.born >= 3;
+const limit = (value,min,max) => Math.max(min,Math.min(max,value));
+const random = (min,max) => min + Math.floor(Math.random() * (max - min + 1));
+const safe = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const addLog = text => { state.history.unshift('Dia ' + state.day + ' · ' + text); state.history = state.history.slice(0,12); };
+const button = (action,label,blocked = false,value = '') => '<button data-action="'+action+'" data-value="'+value+'" '+(blocked?'disabled':'')+'>'+label+'</button>';
+const meter = (label,value,max = 100) => '<div class="stat"><span><strong>'+label+'</strong><span>'+value+'/'+max+'</span></span><progress aria-label="'+label+'" value="'+value+'" max="'+max+'"></progress></div>';
+const row = (title,detail,action) => '<div class="activity"><div><strong>'+title+'</strong><p>'+detail+'</p></div>'+action+'</div>';
+const ready = bird => adult(bird) && bird.food >= 15 && bird.health >= 50;
+const kin = (a,b) => a.parents.includes(b.id) || b.parents.includes(a.id) || a.parents.some(id => b.parents.includes(id));
+const partners = bird => state.birds.filter(other => adult(other) && other.sex !== bird.sex && other.breedDay <= state.day && other.health >= 60 && other.food >= 40 && !kin(bird,other));
+const canBreed = bird => adult(bird) && bird.breedDay <= state.day && bird.health >= 60 && bird.food >= 40 && state.coins >= 50 && state.birds.length < state.limit;
+function render() {
+    const bird = current();
+    get('wallet').textContent = 'Dia '+state.day+' · '+state.coins+' moedas · '+state.grain+' rações';
+    get('roster').innerHTML = state.birds.map(item => '<button class="bird" data-action="select" data-value="'+item.id+'" aria-pressed="'+(item.id===bird.id)+'">'+safe(item.name)+'</button>').join('');
+    const parents = bird.parents.map(id => state.birds.find(item => item.id === id)?.name).filter(Boolean);
+    get('portrait').innerHTML = '<div><h2>'+safe(bird.name)+'</h2><p>'+plumages[bird.plumage]+' · '+(bird.sex==='F'?'Fêmea':'Macho')+' · '+(adult(bird)?'Adulto':'Filhote')+'</p><span class="small">'+bird.wins+' vitórias'+(parents.length?' · Pais: '+parents.map(safe).join(' e '):'')+'</span></div><img src="'+birdImage+'" alt="" onerror="this.replaceWith(document.createTextNode(\'🕊️\'))">';
+    get('meters').innerHTML = [['Energia',bird.energy],['Saciedade',bird.food],['Saúde',bird.health]].map(([label,value])=>meter(label,value)).join('');
+    get('stats').innerHTML = skills.map((label,i)=>meter(label,bird.stats[i],bird.potential[i])).join('');
+    get('tabs').innerHTML = tabs.map((label,i)=>'<button aria-selected="'+(tab===i)+'" role="tab" data-action="tab" data-value="'+i+'">'+label+'</button>').join('');
+    get('tabs').setAttribute('role','tablist');
+    get('panel').innerHTML = panel(bird);
+    get('notice').textContent = notice;
+    get('history').innerHTML = state.history.map(entry=>'<li>'+safe(entry)+'</li>').join('');
+}
+function panel(bird) {
+    const matches = partners(bird);
+    switch (tab) {
+        case 0: return row('Alimentar','1 ração · +35 saciedade',button('feed','Alimentar',!state.grain || bird.food===100))
+            +row('Descansar','Recupera energia · consome 10 de saciedade',button('rest','Descansar',bird.energy===100 || bird.food<10))
+            +row('Cuidar','12 moedas · +25 saúde',button('heal','Cuidar',state.coins<12 || bird.health===100));
+        case 1: return '<p>Treinos custam 18 de energia e 7 de saciedade. O potencial herdado limita a habilidade.</p>'
+            +skills.map((skill,i)=>row(skill,'+'+(3+Math.floor(bird.stats[5]/30))+' de habilidade até o potencial',button('train','Treinar',!ready(bird)||bird.energy<18||bird.stats[i]>=bird.potential[i],i))).join('');
+        case 2: return '<p>Dispute contra três rivais simulados. Cada prova custa 25 de energia e 12 de saciedade.</p>'
+            +events.map((event,i)=>row(event.name,event.text+' · Inscrição '+event.fee+' · Vitória '+event.prize,button('race','Competir',!ready(bird)||bird.energy<25||state.coins<event.fee,i))).join('');
+        case 3: return '<p>Dois adultos saudáveis geram um filhote com potencial herdado. Custa 50 moedas e cada pai precisa esperar três dias para cruzar novamente.</p>'
+            + (matches.length && canBreed(bird)
+                ? '<div class="actions"><input id="chick" aria-label="Nome do filhote" maxlength="24" placeholder="Nome do filhote"><select id="mate" aria-label="Parceiro">'+matches.map(item=>'<option value="'+item.id+'">'+safe(item.name)+'</option>').join('')+'</select>'+button('breed','Cruzar')+'</div>'
+                : '<p>Confira espaço, moedas, parentesco, saciedade, saúde e intervalo dos pais para liberar o cruzamento.</p>');
+        case 4: return row('Saco de ração','20 moedas · 5 porções',button('grain','Comprar',state.coins<20))
+            +row('Adotar adulto','85 moedas · plumagem e habilidades variadas',button('buy','Adotar',state.coins<85||state.birds.length>=state.limit))
+            +row('Ampliar pombal','100 moedas · +3 vagas · '+state.birds.length+'/'+state.limit+' ocupadas',button('expand','Ampliar',state.coins<100));
+    }
+}
+function act(action,value) {
+    const bird = current();
+    switch (action) {
+        case 'select': state.selected = value; return '';
+        case 'tab': tab = value; return '';
+        case 'feed': state.grain--; bird.food = Math.min(100,bird.food+35); return bird.name+' comeu.';
+        case 'rest': bird.energy = Math.min(100,bird.energy+25+Math.floor(bird.stats[5]/8)); bird.food -= 10; return bird.name+' descansou.';
+        case 'heal': state.coins -= 12; bird.health = Math.min(100,bird.health+25); return bird.name+' recebeu cuidados.';
+        case 'day':
+            state.day++;
+            state.coins += 12;
+            state.grain++;
+            for (const item of state.birds) {
+                item.energy = Math.min(100,item.energy+55+Math.floor(item.stats[5]/5));
+                item.food = Math.max(0,item.food-16);
+                if (item.food < 15) item.health = Math.max(0,item.health-8);
+                else if (item.food >= 50) item.health = Math.min(100,item.health+5);
+            }
+            return 'Novo dia. Você recebeu 12 moedas e 1 ração.';
+        case 'train': {
+            const gain = Math.min(bird.potential[value]-bird.stats[value],3+Math.floor(bird.stats[5]/30));
+            bird.energy -= 18;
+            bird.food -= 7;
+            bird.stats[value] += gain;
+            return bird.name+' ganhou '+gain+' em '+skills[value]+'.';
+        }
+        case 'race': {
+            const event = events[value];
+            const score = event.skills.reduce((sum,i)=>sum+bird.stats[i],0)/event.skills.length
+                + (bird.energy+bird.food+bird.health-240)/8+random(-10,10);
+            const rivals = Array.from({length:3},()=>event.difficulty+random(-11,11));
+            const rank = 1+rivals.filter(rival=>rival>score).length;
+            const reward = [event.prize,Math.floor(event.prize/2),event.fee,0][rank-1];
+            state.coins += reward-event.fee;
+            bird.energy -= 25;
+            bird.food -= 12;
+            if (rank===1) bird.wins++;
+            return event.name+' · '+bird.name+' ficou em '+rank+'º lugar. Prêmio: '+reward+' moedas.';
+        }
+        case 'breed': {
+            const mate = partners(bird).find(item=>item.id===Number(get('mate').value));
+            if (!mate || !canBreed(bird)) return 'Este cruzamento está indisponível.';
+            const id = state.next++;
+            const name = get('chick').value.trim() || 'Filhote '+id;
+            const potential = bird.potential.map((cap,i)=>limit(Math.round((cap+mate.potential[i])/2)+random(-5,7),30,100));
+            const stats = potential.map((cap,i)=>limit(Math.round((bird.stats[i]+mate.stats[i])*0.43)+random(-3,4),8,cap));
+            const chick = makeBird(id,name,random(0,1)?'F':'M',random(0,1)?bird.plumage:mate.plumage,stats,potential,state.day,[bird.id,mate.id]);
+            bird.breedDay = mate.breedDay = state.day+3;
+            state.coins -= 50;
+            state.birds.push(chick);
+            state.selected = id;
+            tab = 0;
+            return name+' nasceu. Os treinos ficam disponíveis no dia '+(state.day+3)+'.';
+        }
+        case 'grain': state.coins -= 20; state.grain += 5; return 'Você comprou 5 rações.';
+        case 'buy': {
+            const id = state.next++;
+            const name = ['Nuvem','Jatobá','Orvalho','Maré','Sabiá'][id%5]+' '+id;
+            const stats = skills.map(()=>random(26,46));
+            state.birds.push(makeBird(id,name,random(0,1)?'F':'M',random(0,2),stats,stats.map(value=>Math.min(100,value+random(36,54)))));
+            state.coins -= 85;
+            state.selected = id;
+            return name+' chegou ao pombal.';
+        }
+        case 'expand': state.coins -= 100; state.limit += 3; return 'Seu pombal ganhou 3 vagas.';
+    }
+}
+document.querySelector('main').addEventListener('click', event => {
+    const target = event.target.closest('button[data-action]');
+    if (!target || target.disabled) return;
+    const {action,value} = target.dataset;
+    notice = act(action,Number(value));
+    if (notice) addLog(notice);
+    try { localStorage.setItem(storageKey,JSON.stringify(state)); }
+    catch { notice += ' O navegador não conseguiu salvar o progresso.'; }
+    render();
+    const replacement = [...document.querySelectorAll('button[data-action]')].find(item=>item.dataset.action===action && item.dataset.value===value);
+    if (replacement && !replacement.disabled) replacement.focus({preventScroll:true});
+});
+render();
+</script>
+</body>
+</html>
